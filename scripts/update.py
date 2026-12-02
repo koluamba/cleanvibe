@@ -323,6 +323,13 @@ def collect_vk():
             out = collect_vk_api(owners, tok)
         except Exception as e:
             fail("VK API", e)
+    elif owners:
+        # клипы профилей и сообществ из config.json → accounts[].vk (Apify, режим «автор»)
+        for h in owners:
+            try:
+                out += collect_vk_author(h)
+            except Exception as e:
+                fail(f"VK {h}", e)
     # автопоиск: клипы VK, в описании которых есть ваши коды WW
     codes = [c for p in CFG.get("products") or [] for c in p.get("codes") or []]
     if codes and CFG.get("vkSearch", False):     # поиск VK клипы с кодами не находит — выключен
@@ -372,6 +379,33 @@ def collect_vk_search(codes):
                         account=own.get("handle") or own.get("name") or oid, views=int(views)))
     VK_DEBUG.append({"search": len(items), "matched": len(out)})
     log(f"VK поиск по кодам: найдено {len(items)}, с вашими кодами — {len(out)}")
+    return out
+
+
+def collect_vk_author(handle):
+    """Все клипы профиля/сообщества VK — Apify automation-lab/vk-clips-scraper, режим «автор»."""
+    import re
+    m = re.fullmatch(r"(id|club|public)(\d+)", handle.strip())
+    author = (f"https://vk.com/clips{m.group(2)}" if m.group(1) == "id" else f"https://vk.com/clips-{m.group(2)}") \
+        if m else f"https://vk.com/{handle.strip()}"
+    items = apify("automation-lab~vk-clips-scraper",
+                  {"mode": "author", "authors": [author], "maxItems": 300 if FULL else 100})
+    out = []
+    for x in items:
+        url = x.get("clipUrl") or x.get("url") or ""
+        mm = re.search(r"(?:clip|video)(-?\d+)_(\d+)", url)
+        if not mm or x.get("views") is None:
+            continue
+        pub = d(x.get("publishedAt"))
+        if pub and pub < START:
+            continue
+        text = " ".join(str(x.get(k) or "") for k in ("title", "caption", "description"))
+        oid, vid = mm.group(1), mm.group(2)
+        out.append(dict(platform="vk", id=f"vk_{oid}_{vid}", url=f"https://vk.com/clip{oid}_{vid}",
+                        title=first_line(text), codes=parse_codes(text), published=str(pub or SNAP),
+                        account=handle, views=int(x.get("views") or 0)))
+    VK_DEBUG.append({"author": handle, "items": len(items), "videos": len(out)})
+    log(f"VK {handle}: {len(out)} клипов с {START}")
     return out
 
 
