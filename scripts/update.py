@@ -984,9 +984,19 @@ def main():
         log("Сегодня данные уже собраны — запасной запуск пропускаю")
         return
 
-    full_ok = True
+    # Instagram / TikTok / VK (Apify, платно) — раз в N дней; YouTube и WB — каждый день.
+    # Ручной запуск (Run workflow) собирает всё сразу.
+    every = int(CFG.get("socialEveryDays", 2))
+    last_social = raw.get("lastSocial")
+    social_due = (os.environ.get("GITHUB_EVENT_NAME") != "schedule" or not last_social
+                  or (TODAY - dt.date.fromisoformat(last_social)).days >= every)
+    if not social_due:
+        log(f"Instagram/TikTok/VK: обновляются раз в {every} дн., последний сбор {last_social} — сегодня пропускаю")
+    full_ok, social_got = True, 0
     for name, fn in [("Instagram", collect_instagram), ("TikTok", collect_tiktok),
                      ("YouTube", collect_youtube), ("VK", collect_vk)]:
+        if name != "YouTube" and not social_due:
+            continue
         try:
             got = fn()
         except Exception as e:
@@ -997,12 +1007,16 @@ def main():
         log(f"{name}: {len(got)} роликов с {SINCE}")
         if name in ("Instagram", "TikTok") and not got:
             full_ok = False
+        if name != "YouTube":
+            social_got += len(got)
         for v in got:
             rec = vids.setdefault(v["id"], {"snap": {}})
             rec.update({k: v[k] for k in ("platform", "url", "title", "published", "account", "codes")})
             rec["snap"][str(SNAP)] = max(v["views"], rec["snap"].get(str(SNAP), 0))
 
-    if FULL and full_ok:
+    if social_due and social_got:
+        raw["lastSocial"] = str(TODAY)
+    if FULL and full_ok and social_due:
         raw["lastFull"] = str(TODAY)
 
     try:
