@@ -1,5 +1,7 @@
 {
   "startDate": "2026-10-22",
+  "socialEveryDays": 7,
+  "socialUntil": "2026-12-31",
   "brand": "CleanVibe",
   "coef": 1.9,
   "baselineDays": 14,
