@@ -1024,6 +1024,8 @@ def main():
     last_social = raw.get("lastSocial")
     social_due = (os.environ.get("GITHUB_EVENT_NAME") != "schedule" or not last_social
                   or (TODAY - dt.date.fromisoformat(last_social)).days >= every)
+    # после даты socialUntil Instagram/TikTok/VK больше не собираются (экономия Apify)
+    social_due = social_due and TODAY <= dt.date.fromisoformat(CFG.get("socialUntil", "2100-01-01"))
     if not social_due:
         log(f"Instagram/TikTok/VK: обновляются раз в {every} дн., последний сбор {last_social} — сегодня пропускаю")
     full_ok, social_got = True, 0
